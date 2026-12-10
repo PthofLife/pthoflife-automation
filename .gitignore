@@ -1,0 +1,48 @@
+__pycache__/
+*.py[cod]
+.venv/
+data/*.sqlite3
+data/*.sqlite3-*
+data/url_cookies/
+storage/uploads/*
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials/
+credentials.json
+secrets.json
+cookies*.txt
+
+# Databases and application data
+data/
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite3-*
+
+# Generated media and backups
+storage/
+backups/
+*.tar.gz
+*.zip
+
+# Python caches and logs
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.log
+
+# Local agent configurations
+.claude/
+.codex/
+
+# Operating system files
+.DS_Store
+Thumbs.db
