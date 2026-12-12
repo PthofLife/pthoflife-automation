@@ -26,12 +26,31 @@
 - Ideas can be saved, marked for review, approved, or rejected.
 - Local generation is the default and makes no external calls. An optional OpenAI-compatible provider is configurable through environment variables.
 
+## Current capabilities (Updated)
+
+### Documentary workflow progress
+
+**Stage 1 — Foundation:** ✓ Completed  
+**Stage 2 — Idea Generation:** ✓ Completed  
+**Stage 3 — Research & Validation:** ✓ Completed  
+**Stage 4 — Scriptwriting:** ✓ Completed  
+
+#### Scriptwriting Features:
+- Script generation from approved ideas with verified research
+- Pydantic models for scripts, sections, and claims tracking
+- OpenAI-compatible script provider interface
+- Script revision support with version tracking
+- Dashboard UI for script generation, viewing, and approval
+- Status management: draft → pending_review → approved/rejected → archived
+- Visual suggestions and target market analysis integrated
+- Automated project stage progression
+
 ## Current limitations
 
-- The documentary module currently covers project records and idea generation/review only. It does not yet research sources, validate evidence, write scripts, create scene plans, generate voiceovers, source footage, assemble long-form documentaries, create subtitles or thumbnails, or prepare YouTube metadata.
-- The optional provider is for idea generation only. There is no provider for research or other production stages yet.
+- The documentary module currently covers project records, idea generation, research validation, and scriptwriting. It does not yet create scene plans, generate voiceovers, source footage, assemble long-form documentaries, create subtitles or thumbnails, or prepare YouTube metadata.
+- Optional providers exist for idea generation and scriptwriting, but require explicit configuration.
 - Publishing and YouTube channel integration are not implemented. Automatic publishing is explicitly out of scope.
-- The configured provider has not been exercised against a live service. No API key is stored in the repository or returned by the app.
+- Configured providers have not been exercised against live services. No API keys are stored in the repository or returned by the app.
 
 ## Verification
 

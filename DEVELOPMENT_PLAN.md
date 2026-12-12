@@ -19,13 +19,13 @@ Develop the documentary workflow as modules with independent persistence, provid
 
 ## Remaining stages
 
-### Stage 3 — Topic research and validation
+### Stage 3 — Topic research and validation ✓
 
 - Define a research artifact model for claims, source URLs, publisher, retrieval date, and verification notes.
 - Add source-provider interfaces and a manual research path.
 - Require evidence review before a topic is treated as validated; clearly flag unsupported or disputed claims.
 
-### Stage 4 — Documentary scriptwriting
+### Stage 4 — Documentary scriptwriting ✓
 
 - Generate sectioned scripts from approved ideas and reviewed research.
 - Track revisions, estimated runtime, narration, and claim-to-source references.

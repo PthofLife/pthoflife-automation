@@ -37,9 +37,27 @@
     <button type="button" id="generate-documentary-ideas">Generate 35 ideas</button>
     <span class="hint" id="documentary-idea-status" role="status" aria-live="polite"></span>
     {% for project in documentary_projects %}
-      <div style="border-top:1px solid var(--line);margin-top:18px;padding-top:14px">
+      <div style="border-top:1px solid var(--line);margin-top:18px;padding-top:14px" data-project-id="{{ project.id }}">
         <strong>{{ project.title }}</strong>
-        <span class="hint"> · {{ project.ideas|length }} ideas · {{ project.target_runtime_minutes }} minute target · {{ project.status }}</span>
+        <span class="hint"> · {% if project.idea_id %}started from an approved idea{% else %}{{ project.ideas|length }} ideas{% endif %} · {{ project.target_runtime_minutes }} minute target · {{ project.status }} · Stage: {{ project.stage }}</span>
+        {% if project.idea_id %}
+        <div class="hint" style="margin-top:6px">Started from: {{ project.idea_title or project.idea_id }} · Markets: {{ project.target_markets|join(', ') }} · Priority: {{ project.priority }}{% if project.estimated_budget is not none %} · Budget: {{ project.estimated_budget }}{% endif %}
+          {%- if project.description %}<br>{{ project.description }}{% endif %}
+          {%- if project.notes %}<br>Notes: {{ project.notes }}{% endif %}
+        </div>
+        {% endif %}
+        <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px">
+          <label>Stage<br><select onchange="updateProjectStage('{{ project.id }}',this.value)" aria-label="Project stage" style="padding:6px">
+            {% for stage, label in [('idea_generation', 'Idea generation'), ('research', 'Research'), ('scriptwriting', 'Scriptwriting'), ('production', 'Production'), ('review', 'Review'), ('complete', 'Complete'), ('archived', 'Archived')] %}
+            <option value="{{ stage }}"{% if project.stage == stage %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select></label>
+          <label>Working status<br><select onchange="updateProjectWorkflowStatus('{{ project.id }}',this.value)" aria-label="Project working status" style="padding:6px">
+            {% for workflow_status, label in [('active', 'Active'), ('paused', 'Paused'), ('blocked', 'Blocked')] %}
+            <option value="{{ workflow_status }}"{% if project.workflow_status == workflow_status %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select></label>
+        </div>
       </div>
       {% for idea in project.ideas %}
       <article style="border-top:1px solid #222d42;padding:14px 0" data-idea-id="{{ idea.id }}">
@@ -54,6 +72,58 @@
           <button type="button" onclick="reviewDocumentaryIdea('{{ idea.id }}','approved')">Approve</button>
           <button class="delete" type="button" onclick="reviewDocumentaryIdea('{{ idea.id }}','rejected')">Reject</button>
         </div>
+        {% if idea.status == 'approved' %}
+        <!-- Project creation: starts an independent documentary project for this idea -->
+        <div style="margin-top:12px;padding:12px;background:#1f2a44;border-radius:6px">
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><strong style="font-size:14px">Documentary project</strong><span class="hint">8–15 minute runtime · its own stage and working status</span></div>
+          <button type="button" data-idea-title="{{ idea.title }}" data-idea-description="{{ idea.description }}" onclick="startDocumentaryProject('{{ idea.id }}',this.dataset.ideaTitle,this.dataset.ideaDescription)" style="font-size:13px">Start documentary project</button>
+        </div>
+
+        <!-- Research and evidence -->
+        <div style="margin-top:12px;padding:12px;background:#202a40;border-radius:6px">
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+            <strong style="font-size:14px">Research &amp; Evidence</strong>
+            <span class="hint">Status: <span id="research-status-{{ idea.id }}">Loading...</span></span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" onclick="generateResearchForIdea('{{ idea.id }}')" style="font-size:13px">Generate 3 Sources</button>
+            <button type="button" onclick="addManualResearch('{{ idea.id }}')" style="font-size:13px">Add Manual Source</button>
+          </div>
+          <div id="research-sources-{{ idea.id }}" style="margin-top:12px">
+            <!-- Research sources will be loaded here -->
+          </div>
+        </div>
+
+        <!-- Scriptwriting section -->
+        <div style="margin-top:12px;padding:12px;background:#202a40;border-radius:6px">
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+            <strong style="font-size:14px">Documentary Script</strong>
+            <span class="hint">Status: <span id="script-status-{{ idea.id }}">Loading...</span></span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+            <button type="button" onclick="generateScriptForIdea('{{ idea.id }}')" style="font-size:13px">Generate Script</button>
+            <button type="button" onclick="loadScriptsForIdea('{{ idea.id }}')" style="font-size:13px">Refresh Scripts</button>
+          </div>
+          <div id="script-content-{{ idea.id }}" style="margin-top:12px">
+            <!-- Script content will be loaded here -->
+          </div>
+        </div>
+
+        <!-- Scene planning section -->
+        <div id="scene-planning-{{ idea.id }}" style="margin-top:12px;padding:12px;background:#1a2235;border-radius:6px;display:none">
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+            <strong style="font-size:14px">Scene Planning</strong>
+            <span class="hint">Status: <span id="scene-status-{{ idea.id }}">No scenes yet</span></span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+            <button type="button" onclick="generateScenesForScript('{{ idea.id }}')" style="font-size:13px" id="generate-scenes-btn-{{ idea.id }}">Generate Scenes</button>
+            <button type="button" onclick="loadScenesForIdea('{{ idea.id }}')" style="font-size:13px">Refresh Scenes</button>
+          </div>
+          <div id="scenes-content-{{ idea.id }}" style="margin-top:12px">
+            <!-- Scene content will be loaded here -->
+          </div>
+        </div>
+        {% endif %}
       </article>
       {% endfor %}
     {% else %}
@@ -127,7 +197,382 @@ async function suggestHighlights(id,button){button.disabled=true;const status=do
 async function saveClip(button){const card=button.closest('.clip-card'),id=card.dataset.clipId,payload={start_seconds:Number(card.querySelector('.clip-start').value),end_seconds:Number(card.querySelector('.clip-end').value)};const response=await fetch(`/api/clips/${id}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),body=await response.json();if(response.ok)window.location.reload();else notice.textContent=body.detail||'Could not save timestamps'}
 async function approveClip(button){const card=button.closest('.clip-card');button.disabled=true;const response=await fetch(`/api/clips/${card.dataset.clipId}/approve`,{method:'POST'}),body=await response.json();if(response.ok)window.location.reload();else{notice.textContent=body.detail||'Could not approve clip';button.disabled=false}}
 async function rejectClip(button){const card=button.closest('.clip-card'),response=await fetch(`/api/clips/${card.dataset.clipId}/reject`,{method:'POST'});if(response.ok)window.location.reload();else{const body=await response.json();notice.textContent=body.detail||'Could not reject clip'}}
-setInterval(()=>{const editingForm=document.activeElement&&['INPUT','TEXTAREA'].includes(document.activeElement.tagName),readingTranscript=document.querySelector('details[open]'),playingVideo=[...document.querySelectorAll('video')].some(v=>!v.paused);if(!uploading&&!choosingFile&&!editingForm&&!readingTranscript&&!playingVideo&&document.visibilityState==='visible')window.location.reload()},5000);
+setInterval(()=>{const editingForm=document.activeElement&&['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName),readingTranscript=document.querySelector('details[open]'),playingVideo=[...document.querySelectorAll('video')].some(v=>!v.paused);if(!uploading&&!choosingFile&&!editingForm&&!readingTranscript&&!playingVideo&&document.visibilityState==='visible')window.location.reload()},5000);
+
+// ---- Documentary workflow: helpers ----
+// Stored text (claims, notes, script and scene content) is only ever added with
+// textContent or passed through attribute assignment, never as HTML.
+function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) {
+        if (value === null || value === undefined) continue;
+        if (typeof value === 'function') node[key] = value;
+        else if (key === 'class') node.className = value;
+        else if (key === 'text') node.textContent = value;
+        else node.setAttribute(key, value);
+    }
+    for (const child of children.flat(Infinity)) {
+        if (child !== null && child !== undefined) node.append(child);
+    }
+    return node;
+}
+
+function hint(text) {
+    return el('p', {class: 'hint'}, text);
+}
+
+function errorHint(message) {
+    return el('p', {class: 'hint', style: 'color:#ff9a9a'}, message);
+}
+
+async function requestJson(url, options) {
+    const response = await fetch(url, options);
+    let body = null;
+    try {
+        body = await response.json();
+    } catch (error) {
+        body = null;
+    }
+    if (!response.ok) {
+        const detail = body && typeof body.detail === 'string' ? body.detail : '';
+        throw new Error(detail || `Request failed (${response.status})`);
+    }
+    return body;
+}
+
+function sendJson(url, method, payload) {
+    return requestJson(url, {
+        method,
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload || {})
+    });
+}
+
+function safeHttpUrl(value) {
+    try {
+        const url = new URL(String(value));
+        return (url.protocol === 'http:' || url.protocol === 'https:') ? url.href : null;
+    } catch (error) {
+        return null;
+    }
+}
+
+function setDocumentaryStatus(message) {
+    documentaryIdeaStatus.textContent = message;
+}
+
+// ---- Research and evidence ----
+async function generateResearchForIdea(ideaId) {
+    setDocumentaryStatus('Generating research…');
+    try {
+        const body = await sendJson(`/api/documentaries/ideas/${ideaId}/research`, 'POST', {count: 3});
+        setDocumentaryStatus(`${body.artifacts.length} research sources added via ${body.provider}.`);
+        window.location.reload();
+    } catch (error) {
+        setDocumentaryStatus(error.message);
+    }
+}
+
+async function addManualResearch(ideaId) {
+    const claim = prompt('Enter the factual claim:');
+    if (!claim) return;
+    const enteredUrl = prompt('Enter the source URL:');
+    if (!enteredUrl) return;
+    const trimmedUrl = enteredUrl.trim();
+    const sourceUrl = trimmedUrl.includes('://') ? trimmedUrl : `https://${trimmedUrl}`;
+    const publisher = prompt('Enter the publisher (or leave blank):');
+    const retrievalDate = prompt('Enter retrieval date (YYYY-MM-DD):', new Date().toISOString().slice(0, 10));
+    if (!retrievalDate) return;
+    setDocumentaryStatus('Adding research…');
+    try {
+        await sendJson(`/api/documentaries/ideas/${ideaId}/research/manual`, 'POST', {
+            claim, source_url: sourceUrl, publisher: publisher || null, retrieval_date: retrievalDate
+        });
+        setDocumentaryStatus('Research source added.');
+        window.location.reload();
+    } catch (error) {
+        setDocumentaryStatus(error.message);
+    }
+}
+
+const RESEARCH_COLORS = {pending: '#b38600', verified: '#00a300', disputed: '#cc3300', unsupported: '#666'};
+
+function researchCard(artifact) {
+    const link = safeHttpUrl(artifact.source_url);
+    const source = link ? el('a', {href: link, target: '_blank', rel: 'noopener noreferrer'}, new URL(link).hostname)
+        : String(artifact.source_url || '');
+    const meta = [source];
+    if (artifact.publisher) meta.push(artifact.publisher);
+    meta.push(artifact.retrieval_date);
+    const notes = artifact.verification_notes ? ` · ${artifact.verification_notes}` : '';
+    return el('div', {
+        style: `margin:8px 0;padding:10px;background:#1a2337;border-radius:4px;border-left:3px solid ${RESEARCH_COLORS[artifact.verification_status] || '#666'}`
+    },
+        el('div', {}, el('strong', {}, artifact.claim)),
+        el('div', {class: 'hint', style: 'margin-top:4px'}, ...joinNodes(meta, ' · ')),
+        el('div', {class: 'hint', style: 'margin-top:4px'}, `Status: ${artifact.verification_status}${notes}`));
+}
+
+function joinNodes(items, separator) {
+    return items.flatMap((item, index) => index ? [separator, item] : [item]);
+}
+
+async function loadResearchForIdea(ideaId) {
+    const statusElem = document.getElementById(`research-status-${ideaId}`);
+    const sourcesElem = document.getElementById(`research-sources-${ideaId}`);
+    if (!statusElem || !sourcesElem) return;
+    try {
+        const artifacts = (await requestJson(`/api/documentaries/ideas/${ideaId}/research`)).artifacts;
+        if (artifacts.length === 0) {
+            statusElem.textContent = 'No research yet';
+            sourcesElem.replaceChildren(hint('No research sources added yet.'));
+            return;
+        }
+        const count = status => artifacts.filter(artifact => artifact.verification_status === status).length;
+        statusElem.textContent = `${artifacts.length} sources (${count('verified')} verified, ${count('pending')} pending)`;
+        sourcesElem.replaceChildren(...artifacts.map(researchCard));
+    } catch (error) {
+        statusElem.textContent = 'Error loading research';
+        sourcesElem.replaceChildren(errorHint(error.message));
+    }
+}
+
+// ---- Documentary projects ----
+async function startDocumentaryProject(ideaId, ideaTitle, ideaDescription) {
+    const fallback = `Documentary project for ${ideaTitle}`;
+    const name = prompt('Project name:', ideaTitle);
+    if (!name || !name.trim()) return;
+    const description = prompt('Project description:', ideaDescription || fallback);
+    if (description === null) return;
+    setDocumentaryStatus('Starting documentary project…');
+    try {
+        await sendJson('/api/documentaries/projects', 'POST', {
+            name: name.trim(), description: description.trim() || ideaDescription || fallback, idea_id: ideaId
+        });
+        setDocumentaryStatus('Documentary project started.');
+        window.location.reload();
+    } catch (error) {
+        setDocumentaryStatus(error.message);
+    }
+}
+
+async function updateProjectStage(projectId, stage) {
+    try {
+        await sendJson(`/api/documentaries/projects/${projectId}/stage`, 'PATCH', {stage});
+        window.location.reload();
+    } catch (error) {
+        // The periodic refresh below restores the saved value in the select.
+        setDocumentaryStatus(error.message);
+    }
+}
+
+async function updateProjectWorkflowStatus(projectId, status) {
+    try {
+        await sendJson(`/api/documentaries/projects/${projectId}/status`, 'PATCH', {status});
+        window.location.reload();
+    } catch (error) {
+        setDocumentaryStatus(error.message);
+    }
+}
+
+// ---- Scriptwriting ----
+async function generateScriptForIdea(ideaId) {
+    const statusElem = document.getElementById(`script-status-${ideaId}`);
+    const contentElem = document.getElementById(`script-content-${ideaId}`);
+    if (!statusElem || !contentElem) return;
+    statusElem.textContent = 'Generating script…';
+    try {
+        const body = await sendJson(`/api/documentaries/ideas/${ideaId}/scripts`, 'POST', {});
+        statusElem.textContent = `Script generated (${body.script.estimated_runtime_minutes} min)`;
+        displayScript(contentElem, body.script);
+        loadScenesForIdea(ideaId);
+    } catch (error) {
+        statusElem.textContent = 'Error';
+        contentElem.replaceChildren(errorHint(error.message));
+    }
+}
+
+async function loadScriptsForIdea(ideaId) {
+    const statusElem = document.getElementById(`script-status-${ideaId}`);
+    const contentElem = document.getElementById(`script-content-${ideaId}`);
+    if (!statusElem || !contentElem) return;
+    try {
+        const scripts = (await requestJson(`/api/documentaries/ideas/${ideaId}/scripts`)).scripts;
+        if (scripts.length === 0) {
+            statusElem.textContent = 'No scripts yet';
+            contentElem.replaceChildren(hint('No scripts generated yet. A script needs at least one verified research source.'));
+            return;
+        }
+        statusElem.textContent = `${scripts.length} script(s) · latest is ${scripts[0].status}`;
+        displayScript(contentElem, scripts[0]);
+        const earlier = scripts.slice(1);
+        if (earlier.length) {
+            contentElem.append(hint(`Earlier revisions: ${earlier.map(script => `#${script.revision_number} (${script.status})`).join(', ')}`));
+        }
+    } catch (error) {
+        statusElem.textContent = 'Error';
+        contentElem.replaceChildren(errorHint(error.message));
+    }
+}
+
+function labeledText(label, value) {
+    return el('div', {style: 'margin-top: 12px'},
+        el('strong', {}, `${label}:`),
+        el('p', {style: 'margin: 8px 0; padding: 8px; background: #0d1423; border-radius: 4px'}, value));
+}
+
+function bulletList(label, items) {
+    const list = el('ul', {style: 'margin: 4px 0; padding-left: 20px'});
+    for (const item of items || []) list.append(el('li', {}, item));
+    return el('div', {style: 'margin-top: 8px'}, hint(label), list);
+}
+
+function displayScript(container, script) {
+    const card = el('div', {style: 'margin: 10px 0; padding: 12px; background: #1a2337; border-radius: 4px'},
+        el('div', {}, el('strong', {}, script.title)),
+        hint(`Revision ${script.revision_number} · ${script.estimated_runtime_minutes} minutes · ${script.word_count} words · ${script.status}`));
+    if (script.previous_script_id) card.append(hint(`Revision of script ${script.previous_script_id}`));
+    card.append(labeledText('Hook', script.hook), labeledText('Introduction', script.introduction));
+    const sections = el('div', {style: 'margin-top: 12px'}, el('strong', {}, 'Main Sections:'));
+    for (const section of script.main_sections || []) {
+        const block = el('div', {style: 'margin: 8px 0; padding: 12px; background: #1a2337; border-radius: 4px; border-left: 3px solid #00a300'},
+            el('div', {}, el('strong', {}, section.title), ` (${section.estimated_duration_minutes} min)`),
+            el('div', {style: 'margin-top: 8px'}, section.content));
+        if (section.key_points && section.key_points.length) block.append(bulletList('Key Points:', section.key_points));
+        if (section.visual_suggestions && section.visual_suggestions.length) block.append(bulletList('Visual Suggestions:', section.visual_suggestions));
+        sections.append(block);
+    }
+    card.append(sections, labeledText('Conclusion', script.conclusion));
+    if (script.notes) card.append(hint(`Notes: ${script.notes}`));
+    const actions = el('div', {style: 'margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap'});
+    if (script.status !== 'approved') {
+        actions.append(el('button', {type: 'button', onclick: () => updateScriptStatus(script.idea_id, script.id, 'approved')}, 'Approve Script'));
+    }
+    if (script.status !== 'draft') {
+        actions.append(el('button', {type: 'button', onclick: () => updateScriptStatus(script.idea_id, script.id, 'draft')}, 'Mark as Draft'));
+    }
+    if (script.status !== 'archived') {
+        actions.append(el('button', {type: 'button', class: 'delete', onclick: () => updateScriptStatus(script.idea_id, script.id, 'archived')}, 'Archive'));
+    }
+    card.append(actions);
+    container.replaceChildren(card);
+}
+
+async function updateScriptStatus(ideaId, scriptId, status) {
+    const payload = {status};
+    if (status === 'approved') payload.approved_by = 'user';
+    try {
+        await sendJson(`/api/documentaries/scripts/${scriptId}`, 'PATCH', payload);
+        window.location.reload();
+    } catch (error) {
+        setDocumentaryStatus(error.message);
+        loadScriptsForIdea(ideaId);
+    }
+}
+
+// ---- Scene planning ----
+// Scenes belong to a script, so the idea-level controls first resolve the idea's
+// newest approved script.
+async function getLatestApprovedScriptForIdea(ideaId) {
+    const scripts = (await requestJson(`/api/documentaries/ideas/${ideaId}/scripts`)).scripts;
+    return scripts.find(script => script.status === 'approved') || null;
+}
+
+function scenePanel(ideaId) {
+    return {
+        panel: document.getElementById(`scene-planning-${ideaId}`),
+        status: document.getElementById(`scene-status-${ideaId}`),
+        content: document.getElementById(`scenes-content-${ideaId}`),
+        button: document.getElementById(`generate-scenes-btn-${ideaId}`)
+    };
+}
+
+function sceneCard(ideaId, scene) {
+    const start = Number(scene.start_time).toFixed(1);
+    const duration = Number(scene.estimated_duration).toFixed(1);
+    const end = (Number(scene.start_time) + Number(scene.estimated_duration)).toFixed(1);
+    const lock = scene.is_locked ? 'Unlock' : 'Lock';
+    return el('div', {style: 'margin: 8px 0; padding: 12px; background: #1a2337; border-radius: 4px', 'data-scene-id': scene.id},
+        el('div', {style: 'display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap'},
+            el('strong', {}, `${Number(scene.order_index) + 1}. ${scene.title}`),
+            el('span', {class: 'hint'}, `${scene.scene_type} · ${scene.status}${scene.is_locked ? ' · locked' : ''}`)),
+        hint(`${start}s to ${end}s · ${duration}s · ${scene.narration_style}`),
+        el('p', {style: 'margin: 8px 0'}, scene.narration_text),
+        hint(`Visual intent: ${scene.visual_intent}`),
+        el('div', {style: 'display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px'},
+            el('button', {type: 'button', style: 'font-size:13px', onclick: () => updateScene(ideaId, scene.id, {is_locked: !scene.is_locked})}, lock),
+            el('button', {type: 'button', class: 'delete', style: 'font-size:13px', onclick: () => updateScene(ideaId, scene.id, {status: 'archived'})}, 'Archive')));
+}
+
+async function loadScenesForIdea(ideaId) {
+    const parts = scenePanel(ideaId);
+    if (!parts.panel) return;
+    let script;
+    try {
+        script = await getLatestApprovedScriptForIdea(ideaId);
+    } catch (error) {
+        parts.status.textContent = 'Error loading scenes';
+        return;
+    }
+    parts.panel.style.display = 'block';
+    if (!script) {
+        parts.status.textContent = 'Approve a script to plan scenes';
+        parts.button.disabled = true;
+        parts.content.replaceChildren(hint('Scenes are planned from an approved script.'));
+        return;
+    }
+    parts.button.disabled = false;
+    parts.button.dataset.scriptId = script.id;
+    try {
+        const scenes = (await requestJson(`/api/documentaries/scripts/${script.id}/scenes`)).scenes;
+        parts.status.textContent = `${scenes.length} scene(s) for revision ${script.revision_number}`;
+        if (scenes.length === 0) {
+            parts.content.replaceChildren(hint('No scenes yet. Generate scenes from the approved script.'));
+        } else {
+            parts.content.replaceChildren(...scenes.map(scene => sceneCard(ideaId, scene)));
+        }
+    } catch (error) {
+        parts.status.textContent = 'Error loading scenes';
+        parts.content.replaceChildren(errorHint(error.message));
+    }
+}
+
+async function generateScenesForScript(ideaId) {
+    const parts = scenePanel(ideaId);
+    if (!parts.panel) return;
+    const scriptId = parts.button.dataset.scriptId;
+    if (!scriptId) {
+        parts.status.textContent = 'Approve a script to plan scenes';
+        return;
+    }
+    // Generation adds scenes; existing scenes, including locked ones, are kept.
+    if (parts.content.querySelector('[data-scene-id]') && !confirm('Add another set of scenes? Existing scenes are kept.')) return;
+    parts.button.disabled = true;
+    parts.status.textContent = 'Generating scenes…';
+    try {
+        const body = await sendJson(`/api/documentaries/scripts/${scriptId}/scenes`, 'POST', {});
+        parts.status.textContent = `Generated ${body.count} scene(s).`;
+        window.location.reload();
+    } catch (error) {
+        parts.status.textContent = error.message;
+        parts.button.disabled = false;
+    }
+}
+
+async function updateScene(ideaId, sceneId, changes) {
+    try {
+        await sendJson(`/api/documentaries/scenes/${sceneId}`, 'PATCH', changes);
+        window.location.reload();
+    } catch (error) {
+        setDocumentaryStatus(error.message);
+        loadScenesForIdea(ideaId);
+    }
+}
+
+// Load research, scripts, and scenes for all approved ideas
+for (const elem of document.querySelectorAll('[id^="research-status-"]')) loadResearchForIdea(elem.id.slice('research-status-'.length));
+for (const elem of document.querySelectorAll('[id^="script-status-"]')) loadScriptsForIdea(elem.id.slice('script-status-'.length));
+for (const elem of document.querySelectorAll('[id^="scene-planning-"]')) loadScenesForIdea(elem.id.slice('scene-planning-'.length));
 </script>
 </body>
 </html>

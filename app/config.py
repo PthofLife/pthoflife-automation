@@ -23,4 +23,10 @@ DOCUMENTARY_IDEA_API_KEY = os.getenv("DOCUMENTARY_IDEA_API_KEY", "")
 DOCUMENTARY_IDEA_API_BASE_URL = os.getenv("DOCUMENTARY_IDEA_API_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 DOCUMENTARY_IDEA_MODEL = os.getenv("DOCUMENTARY_IDEA_MODEL", "gpt-4o-mini")
 
+# Research provider configuration (optional)
+DOCUMENTARY_RESEARCH_PROVIDER = os.getenv("DOCUMENTARY_RESEARCH_PROVIDER", "manual").strip().lower()
+DOCUMENTARY_RESEARCH_API_KEY = os.getenv("DOCUMENTARY_RESEARCH_API_KEY", "")
+DOCUMENTARY_RESEARCH_API_BASE_URL = os.getenv("DOCUMENTARY_RESEARCH_API_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+DOCUMENTARY_RESEARCH_MODEL = os.getenv("DOCUMENTARY_RESEARCH_MODEL", "gpt-4o-mini")
+
 ALLOWED_VIDEO_SUFFIXES = {".mp4", ".mov", ".mkv", ".webm", ".avi"}

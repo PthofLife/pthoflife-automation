@@ -145,8 +145,130 @@ def initialize_database() -> None:
                 ON documentary_ideas(project_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_documentary_ideas_status
                 ON documentary_ideas(status, updated_at DESC);
+            CREATE TABLE IF NOT EXISTS documentary_research (
+                id TEXT PRIMARY KEY,
+                idea_id TEXT NOT NULL REFERENCES documentary_ideas(id) ON DELETE CASCADE,
+                claim TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                publisher TEXT,
+                retrieval_date TEXT NOT NULL,
+                verification_status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (verification_status IN ('pending', 'verified', 'disputed', 'unsupported')),
+                verification_notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_documentary_research_idea
+                ON documentary_research(idea_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_documentary_research_status
+                ON documentary_research(verification_status, updated_at DESC);
+
+            -- Documentary scripts. This definition matches the table already
+            -- deployed by migrate_scriptwriting.py. SQLite cannot alter CHECK,
+            -- NOT NULL, or default clauses in place, so this text is the single
+            -- canonical shape: keep it in sync rather than editing it.
+            CREATE TABLE IF NOT EXISTS documentary_scripts (
+                id TEXT PRIMARY KEY,
+                idea_id TEXT NOT NULL REFERENCES documentary_ideas(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                hook TEXT NOT NULL,
+                introduction TEXT NOT NULL,
+                main_sections_json TEXT NOT NULL,
+                conclusion TEXT NOT NULL,
+                estimated_runtime_minutes INTEGER NOT NULL,
+                word_count INTEGER NOT NULL,
+                target_markets_json TEXT NOT NULL,
+                claims_sources_json TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'draft'
+                    CHECK (status IN ('draft', 'reviewing', 'approved', 'rejected', 'archived')),
+                provider TEXT NOT NULL,
+                provider_model TEXT,
+                generated_at TEXT NOT NULL,
+                approved_at TEXT,
+                approved_by TEXT,
+                revision_number INTEGER NOT NULL DEFAULT 1,
+                previous_script_id TEXT REFERENCES documentary_scripts(id),
+                notes TEXT DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_documentary_scripts_idea
+                ON documentary_scripts(idea_id, revision_number DESC);
+            CREATE INDEX IF NOT EXISTS idx_documentary_scripts_revision
+                ON documentary_scripts(previous_script_id);
+            CREATE INDEX IF NOT EXISTS idx_documentary_scripts_status
+                ON documentary_scripts(status, generated_at DESC);
+
+            -- Documentary scenes table
+            CREATE TABLE IF NOT EXISTS documentary_scenes (
+                id TEXT PRIMARY KEY,
+                script_id TEXT NOT NULL REFERENCES documentary_scripts(id) ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                scene_type TEXT NOT NULL CHECK (scene_type IN ('introduction', 'narration', 'visualization', 'expert_interview', 'case_study', 'data_visualization', 'conclusion', 'transition')),
+                start_time REAL NOT NULL DEFAULT 0,
+                estimated_duration REAL NOT NULL DEFAULT 15,
+                narration_text TEXT NOT NULL,
+                narration_style TEXT NOT NULL DEFAULT 'calm, authoritative, educational',
+                visual_intent TEXT NOT NULL,
+                visual_prompt_json TEXT,
+                stock_footage_keywords_json TEXT DEFAULT '[]',
+                assets_json TEXT DEFAULT '[]',
+                primary_asset_id TEXT,
+                status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned', 'media_generated', 'media_approved', 'media_rejected', 'ready_for_assembly', 'in_assembly', 'completed', 'archived')),
+                is_locked INTEGER NOT NULL DEFAULT 0 CHECK (is_locked IN (0, 1)),
+                faceless_techniques_json TEXT DEFAULT '["hands demonstrating concepts","object symbolism","text overlays","motion graphics","subtle animations"]',
+                order_index INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                FOREIGN KEY (primary_asset_id) REFERENCES documentary_scene_assets(id) ON DELETE SET NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_documentary_scenes_script
+                ON documentary_scenes(script_id, order_index);
+            CREATE INDEX IF NOT EXISTS idx_documentary_scenes_status
+                ON documentary_scenes(status, order_index);
+
+            -- Documentary scene assets table
+            CREATE TABLE IF NOT EXISTS documentary_scene_assets (
+                id TEXT PRIMARY KEY,
+                scene_id TEXT NOT NULL REFERENCES documentary_scenes(id) ON DELETE CASCADE,
+                asset_type TEXT NOT NULL CHECK (asset_type IN ('ai_generated', 'stock_footage', 'user_uploaded', 'screen_recording', 'animation', 'chart')),
+                file_path TEXT,
+                file_url TEXT,
+                thumbnail_path TEXT,
+                generation_prompt TEXT,
+                stock_footage_keywords_json TEXT DEFAULT '[]',
+                provider TEXT,
+                provider_model TEXT,
+                estimated_duration REAL NOT NULL DEFAULT 0,
+                is_approved INTEGER NOT NULL DEFAULT 0 CHECK (is_approved IN (0, 1)),
+                approval_notes TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_documentary_scene_assets_scene
+                ON documentary_scene_assets(scene_id, asset_type);
+            CREATE INDEX IF NOT EXISTS idx_documentary_scene_assets_approved
+                ON documentary_scene_assets(is_approved, created_at DESC);
             """
         )
+        # Documentary projects started from an approved idea. The base table
+        # predates these fields, so they are added in place and every existing
+        # project row keeps its data and receives the defaults.
+        project_columns = {row["name"] for row in connection.execute("PRAGMA table_info(documentary_projects)")}
+        project_additions = {
+            "description": "TEXT NOT NULL DEFAULT ''",
+            "idea_id": "TEXT REFERENCES documentary_ideas(id) ON DELETE SET NULL",
+            "target_markets_json": "TEXT NOT NULL DEFAULT '[]'",
+            "estimated_budget": "REAL",
+            "priority": "TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'critical'))",
+            "notes": "TEXT NOT NULL DEFAULT ''",
+            "workflow_status": "TEXT NOT NULL DEFAULT 'active' "
+                "CHECK (workflow_status IN ('active', 'paused', 'blocked'))",
+        }
+        for name, definition in project_additions.items():
+            if name not in project_columns:
+                connection.execute(f"ALTER TABLE documentary_projects ADD COLUMN {name} {definition}")
 
 
 @contextmanager
